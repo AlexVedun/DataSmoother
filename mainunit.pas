@@ -40,7 +40,6 @@ type
     MovingAverageRadioButton: TRadioButton;
     ExponentialRadioButton: TRadioButton;
     MedianRadioButton: TRadioButton;
-    SelectOutputCellMenuItem: TMenuItem;
     OriginalData: TLineSeries;
     MovingAverageSpan: TTrackBar;
     ExponentialSpan: TTrackBar;
@@ -89,15 +88,16 @@ type
     procedure MovingAverageRadioButtonClick(Sender: TObject);
     procedure MovingAverageSpanChange(Sender: TObject);
     procedure SaveFileExecute(Sender: TObject);
-    procedure SelectOutputCellMenuItemClick(Sender: TObject);
+    procedure WorksheetGridSelection(Sender: TObject; aCol, aRow: Integer);
     procedure WorksheetGridTopLeftChanged(Sender: TObject);
     procedure WriteButtonClick(Sender: TObject);
   public
     FileName: String;
     OriginalDataArray: array of array of Double;
     SmoothingMode: Integer;
-    OutputCell: TGridRect;
+    SelectedDataRange: TGridRect;
     SmoothedY: TDoubleArray;
+    procedure RefreshSelectionState;
     procedure redrawChart();
     procedure updateSmoothedChart();
   end;
@@ -119,6 +119,18 @@ begin
   if FileExists(OldExe) then
     DeleteFile(OldExe);
 
+  SelectedDataRange.Left := 0;
+  SelectedDataRange.Top := 0;
+  SelectedDataRange.Right := 0;
+  SelectedDataRange.Bottom := 0;
+  OriginalDataArray := nil;
+  SmoothedY := nil;
+  MovingAverageRadioButton.Checked := True;
+  SmoothingMode := MODE_MOVING_AVERAGE;
+  WriteButton.Enabled := False;
+  StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
+  StatusBar.Panels[PANEL_OUTPUT_CELL].Text := '';
+
   TUpdateThread.Create;
 end;
 
@@ -129,43 +141,25 @@ end;
 
 procedure TMainForm.WriteButtonClick(Sender: TObject);
 var
-  Selection: TGridRect;
   Sheet: TsWorksheet;
-  row, col, SelectedColsAmount, SelectedRowsAmount, rows, i: Integer;
-  Cell: PCell;
-  SelectionRange: string;
+  row, col, rows, i: Integer;
 begin
+  if (SelectedDataRange.Right - SelectedDataRange.Left + 1) < 3 then
+    Exit;
+
   Sheet := WorksheetGrid.WorkbookSource.worksheet;
   if (not Sheet.IsEmpty) then begin
+    if Length(SmoothedY) <> Length(OriginalDataArray) then
+      updateSmoothedChart;
+    if Length(SmoothedY) <> Length(OriginalDataArray) then
+      Exit;
     rows := Length(OriginalDataArray);
-    row := OutputCell.Top - 1;
-    col := OutputCell.Left - 1;
+    row := SelectedDataRange.Top - 1;
+    col := SelectedDataRange.Left + 1;
     for i := 0 to rows - 1 do begin
       Sheet.WriteNumber(row, col, SmoothedY[i]);
       inc(row);
     end;
-
-    //Selection := WorksheetGrid.Selection;
-    //SelectedColsAmount := Selection.Right - Selection.Left + 1;
-    //SelectedRowsAmount := Selection.Bottom - Selection.Top + 1;
-    //if SelectedColsAmount = 2 then
-    //begin
-    //  MainForm.OriginalDataArray := nil;
-    //  SetLength(MainForm.OriginalDataArray, SelectedRowsAmount, 2);
-    //  for row := Selection.Top to Selection.Bottom do
-    //    for col := Selection.Left to Selection.Right do
-    //    begin
-    //      Cell := Sheet.FindCell(row - 1 , col - 1);
-    //      if (Cell <> nil) and (Cell^.ContentType = cctNumber) then
-    //      begin
-    //        MainForm.OriginalDataArray[row - Selection.Top, col - Selection.Left] := Cell^.NumberValue;
-    //      end;
-    //    end;
-    //  MainForm.redrawChart;
-    //
-    //  SelectionRange := GetCellRangeString(Selection.Top - 1, Selection.Left - 1, Selection.Bottom - 1, Selection.Right - 1);
-    //  StatusBar.Panels[PANEL_SELECTED_RANGE].Text := SelectionRange;
-    //end;
   end;
 end;
 
@@ -195,24 +189,31 @@ begin
 end;
 
 procedure TMainForm.GetSelectedDataMenuItemClick(Sender: TObject);
+begin
+  RefreshSelectionState;
+end;
+
+procedure TMainForm.RefreshSelectionState;
 var
   Selection: TGridRect;
   Sheet: TsWorksheet;
   row, col, SelectedColsAmount, SelectedRowsAmount: Integer;
   Cell: PCell;
   SelectionRange: string;
+  HintText: string;
 begin
   Sheet := WorksheetGrid.WorkbookSource.worksheet;
   if (not Sheet.IsEmpty) then begin
     Selection := WorksheetGrid.Selection;
     SelectedColsAmount := Selection.Right - Selection.Left + 1;
     SelectedRowsAmount := Selection.Bottom - Selection.Top + 1;
-    if SelectedColsAmount = 2 then
+    if SelectedColsAmount >= 2 then
     begin
+      SelectedDataRange := Selection;
       MainForm.OriginalDataArray := nil;
       SetLength(MainForm.OriginalDataArray, SelectedRowsAmount, 2);
       for row := Selection.Top to Selection.Bottom do
-        for col := Selection.Left to Selection.Right do
+        for col := Selection.Left to Selection.Left + 1 do
         begin
           Cell := Sheet.FindCell(row - 1 , col - 1);
           if (Cell <> nil) and (Cell^.ContentType = cctNumber) then
@@ -221,11 +222,40 @@ begin
           end;
         end;
       MainForm.redrawChart;
+      MainForm.updateSmoothedChart;
+      MainForm.WriteButton.Enabled := SelectedColsAmount >= 3;
 
-      SelectionRange := GetCellRangeString(Selection.Top - 1, Selection.Left - 1, Selection.Bottom - 1, Selection.Right - 1);
+      SelectionRange := GetCellRangeString(Selection.Top - 1, Selection.Left - 1, Selection.Bottom - 1, Min(Selection.Left + 2, Selection.Right + 1) - 1);
       StatusBar.Panels[PANEL_SELECTED_RANGE].Text := SelectionRange;
+      if SelectedColsAmount >= 3 then
+      begin
+        StatusBar.Panels[PANEL_OUTPUT_CELL].Text := GetCellString(Selection.Top - 1, Selection.Left + 1);
+      end
+      else
+      begin
+        HintText := 'Select 3 adjacent columns to enable Write';
+        StatusBar.Panels[PANEL_OUTPUT_CELL].Text := HintText;
+      end;
+    end
+    else
+    begin
+      SelectedDataRange.Left := 0;
+      SelectedDataRange.Top := 0;
+      SelectedDataRange.Right := 0;
+      SelectedDataRange.Bottom := 0;
+      MainForm.OriginalDataArray := nil;
+      MainForm.redrawChart;
+      MainForm.updateSmoothedChart;
+      MainForm.WriteButton.Enabled := False;
+      StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
+      StatusBar.Panels[PANEL_OUTPUT_CELL].Text := 'Select at least 2 adjacent columns';
     end;
   end;
+end;
+
+procedure TMainForm.WorksheetGridSelection(Sender: TObject; aCol, aRow: Integer);
+begin
+  RefreshSelectionState;
 end;
 
 procedure TMainForm.LowessRadioButtonChange(Sender: TObject);
@@ -319,30 +349,19 @@ begin
   ShowMessage('File has been saved successfully');
 end;
 
-procedure TMainForm.SelectOutputCellMenuItemClick(Sender: TObject);
-var
-  Sheet: TsWorksheet;
-begin
-  Sheet := WorksheetGrid.WorkbookSource.worksheet;
-  if (not Sheet.IsEmpty) then begin
-    OutputCell := WorksheetGrid.Selection;
-
-    StatusBar.Panels[PANEL_OUTPUT_CELL].Text := GetCellString(OutputCell.Top - 1, OutputCell.Left - 1);
-  end;
-end;
-
 procedure TMainForm.redrawChart();
 var
   arraySize, i: Integer;
 begin
   arraySize := length(OriginalDataArray);
-  if arraySize <= 0 then Exit;
-
   OriginalDataSource.BeginUpdate;
   OriginalDataSource.Clear;
-  for i := 0 to arraySize - 1 do
+  if arraySize > 0 then
   begin
-    OriginalDataSource.Add(OriginalDataArray[i, 0], OriginalDataArray[i, 1]);
+    for i := 0 to arraySize - 1 do
+    begin
+      OriginalDataSource.Add(OriginalDataArray[i, 0], OriginalDataArray[i, 1]);
+    end;
   end;
   OriginalDataSource.EndUpdate;
 end;
@@ -356,7 +375,13 @@ begin
   Y := nil;
   SmoothedY := nil;
   arraySize := length(OriginalDataArray);
-  if arraySize <= 0 then Exit;
+  SmoothedDataSource.BeginUpdate;
+  SmoothedDataSource.Clear;
+  if arraySize <= 0 then
+  begin
+    SmoothedDataSource.EndUpdate;
+    Exit;
+  end;
   SetLength(X, arraySize);
   SetLength(Y, arraySize);
 
@@ -365,8 +390,6 @@ begin
     Y[i] := OriginalDataArray[i, 1];
   end;
 
-  SmoothedDataSource.BeginUpdate;
-  SmoothedDataSource.Clear;
   case SmoothingMode of
     MODE_MOVING_AVERAGE: begin
       TSmoother.MovingAverageMethod(Y, SmoothedY, MovingAverageSpan.Position);
@@ -393,4 +416,3 @@ begin
 end;
 
 end.
-

@@ -92,8 +92,8 @@ object MainForm: TMainForm
         DefaultRowHeight = 39
         MouseWheelOption = mwGrid
         Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goEditing, goThumbTracking, goSmoothScroll]
-        PopupMenu = WorksheetGridPopupMenu
         TabOrder = 0
+        OnSelection = WorksheetGridSelection
         OnTopLeftChanged = WorksheetGridTopLeftChanged
       end
       object sWorkbookTabControl1: TsWorkbookTabControl
@@ -360,6 +360,7 @@ object MainForm: TMainForm
           Width = 451
           BorderSpacing.Top = 50
           Caption = 'Write'
+          Enabled = False
           TabOrder = 10
           OnClick = WriteButtonClick
         end
@@ -676,21 +677,6 @@ object MainForm: TMainForm
       9BFE8DC376FEF2006D29F60F06F3BE521DE476FFBB9B9CFEFC62DEE7B9D80DEE
       FF31AB7C9D
     }
-  end
-  object WorksheetGridPopupMenu: TPopupMenu
-    Images = ImageList1
-    Left = 448
-    Top = 640
-    object GetSelectedDataMenuItem: TMenuItem
-      Caption = 'Get selected data'
-      ImageIndex = 2
-      OnClick = GetSelectedDataMenuItemClick
-    end
-    object SelectOutputCellMenuItem: TMenuItem
-      Caption = 'Select output cell'
-      ImageIndex = 3
-      OnClick = SelectOutputCellMenuItemClick
-    end
   end
   object OriginalDataSource: TListChartSource
     Left = 448
