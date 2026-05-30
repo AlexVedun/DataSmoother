@@ -14,6 +14,7 @@ uses
 const
   PANEL_SELECTED_RANGE = 0;
   PANEL_OUTPUT_CELL = 1;
+  PANEL_UPDATE_STATUS = 2;
 
   MODE_NONE = 0;
   MODE_MOVING_AVERAGE = 1;
@@ -57,6 +58,8 @@ type
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
     MenuItem3: TMenuItem;
+    MenuItem5: TMenuItem;
+    MenuItem6: TMenuItem;
     PageControl1: TPageControl;
     Separator1: TMenuItem;
     StatusBar: TStatusBar;
@@ -80,6 +83,7 @@ type
     procedure LowessRadioButtonChange(Sender: TObject);
     procedure LowessRadioButtonClick(Sender: TObject);
     procedure LowessSpanChange(Sender: TObject);
+    procedure UpdateMenuItemClick(Sender: TObject);
     procedure SplineRadioButtonChange(Sender: TObject);
     procedure SplineRadioButtonClick(Sender: TObject);
     procedure SplineSpanChange(Sender: TObject);
@@ -91,6 +95,17 @@ type
     procedure WorksheetGridSelection(Sender: TObject; aCol, aRow: Integer);
     procedure WorksheetGridTopLeftChanged(Sender: TObject);
     procedure WriteButtonClick(Sender: TObject);
+  private
+    FUpdateAvailable: Boolean;
+    FLatestUpdateVersion: String;
+    FUpdateDownloadUrl: String;
+    procedure HandleUpdateCheckFinished(const AHasUpdate: Boolean;
+      const ALatestVersion, ADownloadUrl, AErrorText: String);
+    procedure HandleUpdateInstallFinished(const ASuccess: Boolean;
+      const AErrorText, ANewExePath: String);
+    procedure StartBackgroundUpdateCheck;
+    procedure CheckForUpdateFromMenu;
+    procedure StartUpdateInstall(const ADownloadUrl: String);
   public
     FileName: String;
     OriginalDataArray: array of array of Double;
@@ -137,8 +152,12 @@ begin
   WriteButton.Enabled := False;
   StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
   StatusBar.Panels[PANEL_OUTPUT_CELL].Text := '';
+  StatusBar.Panels[PANEL_UPDATE_STATUS].Text := '';
+  FUpdateAvailable := False;
+  FLatestUpdateVersion := '';
+  FUpdateDownloadUrl := '';
 
-  TUpdateThread.Create;
+  StartBackgroundUpdateCheck;
 end;
 
 procedure TMainForm.WorksheetGridTopLeftChanged(Sender: TObject);
@@ -370,6 +389,101 @@ procedure TMainForm.SaveFileExecute(Sender: TObject);
 begin
   WorkbookSource.SaveToSpreadsheetFile(WorkbookSource.FileName);
   ShowMessage('File has been saved successfully');
+end;
+
+procedure TMainForm.StartBackgroundUpdateCheck;
+begin
+  TUpdateCheckThread.Create(HandleUpdateCheckFinished);
+end;
+
+procedure TMainForm.HandleUpdateCheckFinished(const AHasUpdate: Boolean;
+  const ALatestVersion, ADownloadUrl, AErrorText: String);
+begin
+  if AErrorText <> '' then
+  begin
+    FUpdateAvailable := False;
+    FLatestUpdateVersion := '';
+    FUpdateDownloadUrl := '';
+    StatusBar.Panels[PANEL_UPDATE_STATUS].Text := '';
+    Exit;
+  end;
+
+  FUpdateAvailable := AHasUpdate;
+  FLatestUpdateVersion := ALatestVersion;
+  FUpdateDownloadUrl := ADownloadUrl;
+
+  if AHasUpdate then
+    StatusBar.Panels[PANEL_UPDATE_STATUS].Text := 'Program update available'
+  else
+  begin
+    FUpdateAvailable := False;
+    FLatestUpdateVersion := '';
+    FUpdateDownloadUrl := '';
+    StatusBar.Panels[PANEL_UPDATE_STATUS].Text := '';
+  end;
+end;
+
+procedure TMainForm.HandleUpdateInstallFinished(const ASuccess: Boolean;
+  const AErrorText, ANewExePath: String);
+begin
+  if ASuccess then
+    StatusBar.Panels[PANEL_UPDATE_STATUS].Text := 'Update ready'
+  else
+  begin
+    StatusBar.Panels[PANEL_UPDATE_STATUS].Text := '';
+    if AErrorText <> '' then
+      MessageDlg('Program Update', 'Could not install the update. ' + AErrorText, mtError, [mbOK], 0);
+  end;
+end;
+
+procedure TMainForm.CheckForUpdateFromMenu;
+var
+  LatestVersion, DownloadUrl, ErrorText: String;
+begin
+  if FUpdateAvailable and (FLatestUpdateVersion <> '') and (FUpdateDownloadUrl <> '') then
+  begin
+    if ShowUpdateAvailableDialog(FLatestUpdateVersion) = mrOk then
+      StartUpdateInstall(FUpdateDownloadUrl);
+    Exit;
+  end;
+
+  if not TryGetLatestReleaseInfo(LatestVersion, DownloadUrl, ErrorText) then
+  begin
+    FUpdateAvailable := False;
+    FLatestUpdateVersion := '';
+    FUpdateDownloadUrl := '';
+    if ErrorText <> '' then
+      MessageDlg('Program Update', 'Could not check for updates. ' + ErrorText, mtError, [mbOK], 0);
+    Exit;
+  end;
+
+  if CompareVersions(LatestVersion, GetApplicationVersion) <= 0 then
+  begin
+    FUpdateAvailable := False;
+    FLatestUpdateVersion := '';
+    FUpdateDownloadUrl := '';
+    ShowMessage('No update found');
+    Exit;
+  end;
+
+  FUpdateAvailable := True;
+  FLatestUpdateVersion := LatestVersion;
+  FUpdateDownloadUrl := DownloadUrl;
+  StatusBar.Panels[PANEL_UPDATE_STATUS].Text := 'Program update available';
+
+  if ShowUpdateAvailableDialog(FLatestUpdateVersion) = mrOk then
+    StartUpdateInstall(FUpdateDownloadUrl);
+end;
+
+procedure TMainForm.StartUpdateInstall(const ADownloadUrl: String);
+begin
+  StatusBar.Panels[PANEL_UPDATE_STATUS].Text := 'Downloading update...';
+  TUpdateInstallThread.Create(ADownloadUrl, HandleUpdateInstallFinished);
+end;
+
+procedure TMainForm.UpdateMenuItemClick(Sender: TObject);
+begin
+  CheckForUpdateFromMenu;
 end;
 
 procedure TMainForm.redrawChart();

@@ -10,7 +10,7 @@
         <IsPartOfProject Value="True"/>
         <EditorIndex Value="14"/>
         <CursorPos Y="27"/>
-        <UsageCount Value="183"/>
+        <UsageCount Value="187"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -22,15 +22,15 @@
         <UnitName Value="MainUnit"/>
         <IsVisibleTab Value="True"/>
         <TopLine Value="112"/>
-        <CursorPos X="59" Y="137"/>
-        <UsageCount Value="183"/>
+        <CursorPos X="24" Y="137"/>
+        <UsageCount Value="187"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="SmoothingAlgorithms.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="32"/>
+        <UsageCount Value="36"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\AppData\Local\lazarus\onlinepackagemanager\packages\FPSpreadsheet\source\common\fpspreadsheet.pas"/>
@@ -38,7 +38,7 @@
         <EditorIndex Value="15"/>
         <TopLine Value="3273"/>
         <CursorPos Y="3296"/>
-        <UsageCount Value="92"/>
+        <UsageCount Value="94"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -47,7 +47,7 @@
         <EditorIndex Value="12"/>
         <TopLine Value="7072"/>
         <CursorPos Y="7093"/>
-        <UsageCount Value="90"/>
+        <UsageCount Value="92"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -56,7 +56,7 @@
         <EditorIndex Value="11"/>
         <TopLine Value="136"/>
         <CursorPos X="14" Y="156"/>
-        <UsageCount Value="90"/>
+        <UsageCount Value="92"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -64,7 +64,7 @@
         <EditorIndex Value="10"/>
         <TopLine Value="2342"/>
         <CursorPos X="54" Y="2364"/>
-        <UsageCount Value="84"/>
+        <UsageCount Value="86"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -73,7 +73,7 @@
         <EditorIndex Value="13"/>
         <TopLine Value="5195"/>
         <CursorPos Y="5217"/>
-        <UsageCount Value="84"/>
+        <UsageCount Value="86"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -82,7 +82,7 @@
         <EditorIndex Value="8"/>
         <TopLine Value="1173"/>
         <CursorPos X="10" Y="1194"/>
-        <UsageCount Value="76"/>
+        <UsageCount Value="78"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -91,7 +91,7 @@
         <EditorIndex Value="9"/>
         <TopLine Value="1019"/>
         <CursorPos X="24" Y="1039"/>
-        <UsageCount Value="76"/>
+        <UsageCount Value="78"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -100,7 +100,7 @@
         <EditorIndex Value="6"/>
         <TopLine Value="660"/>
         <CursorPos Y="681"/>
-        <UsageCount Value="71"/>
+        <UsageCount Value="73"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -109,7 +109,7 @@
         <EditorIndex Value="7"/>
         <TopLine Value="285"/>
         <CursorPos X="5" Y="301"/>
-        <UsageCount Value="71"/>
+        <UsageCount Value="73"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -118,7 +118,7 @@
         <EditorIndex Value="4"/>
         <TopLine Value="236"/>
         <CursorPos X="3" Y="245"/>
-        <UsageCount Value="48"/>
+        <UsageCount Value="50"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -127,14 +127,14 @@
         <EditorIndex Value="5"/>
         <TopLine Value="268"/>
         <CursorPos X="3" Y="272"/>
-        <UsageCount Value="48"/>
+        <UsageCount Value="50"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\objpas\math.pp"/>
         <UnitName Value="Math"/>
         <EditorIndex Value="3"/>
-        <UsageCount Value="28"/>
+        <UsageCount Value="30"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -142,31 +142,19 @@
         <UnitName Value="Generics.Collections"/>
         <EditorIndex Value="2"/>
         <CursorPos X="15" Y="29"/>
-        <UsageCount Value="28"/>
+        <UsageCount Value="30"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="UpdaterUnit.pas"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="81"/>
+        <TopLine Value="82"/>
         <CursorPos Y="110"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="13"/>
         <Loaded Value="True"/>
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="mainunit.pas"/>
-        <Caret Line="12" Column="55"/>
-      </Position>
-      <Position>
-        <Filename Value="mainunit.pas"/>
-        <Caret Line="5" Column="40"/>
-      </Position>
-      <Position>
-        <Filename Value="mainunit.pas"/>
-        <Caret Line="6"/>
-      </Position>
       <Position>
         <Filename Value="mainunit.pas"/>
         <Caret Line="5" Column="15"/>
@@ -274,6 +262,18 @@
       <Position>
         <Filename Value="UpdaterUnit.pas"/>
         <Caret Line="110" TopLine="94"/>
+      </Position>
+      <Position>
+        <Filename Value="mainunit.pas"/>
+        <Caret Line="137" Column="24" TopLine="112"/>
+      </Position>
+      <Position>
+        <Filename Value="mainunit.pas"/>
+        <Caret Line="138" Column="24" TopLine="113"/>
+      </Position>
+      <Position>
+        <Filename Value="mainunit.pas"/>
+        <Caret Line="137" Column="24" TopLine="112"/>
       </Position>
     </JumpHistory>
     <RunParams>
