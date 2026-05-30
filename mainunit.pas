@@ -9,7 +9,7 @@ uses
   ComCtrls, StdActns, ExtCtrls, TAGraph, TAFuncSeries, TASeries, TASources,
   fpSpreadsheetCtrls, fpSpreadsheetGrid, fpsallformats,
   Grids, StdCtrls, fpSpreadsheet, fpsTypes, fpsUtils, Generics.Collections,
-  SmoothingAlgorithms, Math, UpdaterUnit;
+  SmoothingAlgorithms, Math, UpdaterUnit, fileinfo;
 
 const
   PANEL_SELECTED_RANGE = 0;
@@ -97,6 +97,7 @@ type
     SmoothingMode: Integer;
     SelectedDataRange: TGridRect;
     SmoothedY: TDoubleArray;
+    function GetApplicationVersion: String;
     procedure RefreshSelectionState;
     procedure redrawChart();
     procedure updateSmoothedChart();
@@ -114,6 +115,7 @@ implementation
 procedure TMainForm.FormCreate(Sender: TObject);
 var
   OldExe: String;
+  AppVersion: String;
 begin
   OldExe := ChangeFileExt(ParamStr(0), '_old.exe');
   if FileExists(OldExe) then
@@ -127,6 +129,11 @@ begin
   SmoothedY := nil;
   MovingAverageRadioButton.Checked := True;
   SmoothingMode := MODE_MOVING_AVERAGE;
+  AppVersion := GetApplicationVersion;
+  if AppVersion <> '' then
+    Caption := 'DataSmoother ' + AppVersion
+  else
+    Caption := 'DataSmoother';
   WriteButton.Enabled := False;
   StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
   StatusBar.Panels[PANEL_OUTPUT_CELL].Text := '';
@@ -170,6 +177,22 @@ begin
   FileOpenAction:=Sender as TFileOpen;
   MainForm.FileName:=FileOpenAction.Dialog.FileName;
   MainForm.WorkbookSource.FileName:=MainForm.FileName;
+end;
+
+function TMainForm.GetApplicationVersion: String;
+var
+  FileVerInfo: TFileVersionInfo;
+begin
+  Result := '';
+  FileVerInfo := TFileVersionInfo.Create(nil);
+  try
+    FileVerInfo.FileName := ParamStr(0);
+    FileVerInfo.ReadFileInfo;
+    if FileVerInfo.VersionStrings.IndexOfName('FileVersion') >= 0 then
+      Result := FileVerInfo.VersionStrings.Values['FileVersion'];
+  finally
+    FileVerInfo.Free;
+  end;
 end;
 
 procedure TMainForm.ExponentialRadioButtonChange(Sender: TObject);
