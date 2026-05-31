@@ -26,12 +26,15 @@ const
 type
   { TMainForm }
 
-  TMainForm = class(TForm)
+  TMainForm = class(TForm, IsSpreadsheetControl)
+    FileClose: TAction;
     MenuItem4: TMenuItem;
+    MenuItem7: TMenuItem;
     SaveFile: TAction;
     ActionList1: TActionList;
     Label1: TLabel;
     ToolButton4: TToolButton;
+    ToolButton5: TToolButton;
     WriteButton: TButton;
     Chart1: TChart;
     GetSelectedDataMenuItem: TMenuItem;
@@ -72,6 +75,7 @@ type
     ToolButton1: TToolButton;
     ToolButton2: TToolButton;
     ToolButton3: TToolButton;
+    procedure FileCloseExecute(Sender: TObject);
     procedure ExponentialRadioButtonChange(Sender: TObject);
     procedure ExponentialRadioButtonClick(Sender: TObject);
     procedure ExponentialSpanChange(Sender: TObject);
@@ -88,6 +92,7 @@ type
     procedure SplineRadioButtonClick(Sender: TObject);
     procedure SplineSpanChange(Sender: TObject);
     procedure FormCreate(Sender: TObject);
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure MovingAverageRadioButtonChange(Sender: TObject);
     procedure MovingAverageRadioButtonClick(Sender: TObject);
     procedure MovingAverageSpanChange(Sender: TObject);
@@ -96,13 +101,18 @@ type
     procedure WorksheetGridTopLeftChanged(Sender: TObject);
     procedure WriteButtonClick(Sender: TObject);
   private
+    FWorkbookDirty: Boolean;
+    FIgnoreWorkbookNotifications: Boolean;
     FUpdateAvailable: Boolean;
     FLatestUpdateVersion: String;
     FUpdateDownloadUrl: String;
+    procedure CloseCurrentWorkbook;
+    function SaveCurrentWorkbook: Boolean;
     procedure HandleUpdateCheckFinished(const AHasUpdate: Boolean;
       const ALatestVersion, ADownloadUrl, AErrorText: String);
     procedure HandleUpdateInstallFinished(const ASuccess: Boolean;
       const AErrorText, ANewExePath: String);
+    function PromptSaveChanges: Boolean;
     procedure StartBackgroundUpdateCheck;
     procedure CheckForUpdateFromMenu;
     procedure StartUpdateInstall(const ADownloadUrl: String);
@@ -113,6 +123,9 @@ type
     SelectedDataRange: TGridRect;
     SmoothedY: TDoubleArray;
     function GetApplicationVersion: String;
+    procedure ListenerNotification(AChangedItems: TsNotificationItems;
+      AData: Pointer = nil);
+    procedure RemoveWorkbookSource;
     procedure RefreshSelectionState;
     procedure redrawChart();
     procedure updateSmoothedChart();
@@ -156,8 +169,21 @@ begin
   FUpdateAvailable := False;
   FLatestUpdateVersion := '';
   FUpdateDownloadUrl := '';
+  FWorkbookDirty := False;
+  WorkbookSource.AddListener(Self);
 
   StartBackgroundUpdateCheck;
+end;
+
+procedure TMainForm.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+begin
+  if FWorkbookDirty then
+    if PromptSaveChanges then
+      CanClose := SaveCurrentWorkbook
+    else
+      CanClose := True
+  else
+    CanClose := True;
 end;
 
 procedure TMainForm.WorksheetGridTopLeftChanged(Sender: TObject);
@@ -195,7 +221,13 @@ var
 begin
   FileOpenAction:=Sender as TFileOpen;
   MainForm.FileName:=FileOpenAction.Dialog.FileName;
-  MainForm.WorkbookSource.FileName:=MainForm.FileName;
+  FIgnoreWorkbookNotifications := True;
+  try
+    MainForm.WorkbookSource.FileName:=MainForm.FileName;
+  finally
+    FIgnoreWorkbookNotifications := False;
+  end;
+  FWorkbookDirty := False;
 end;
 
 function TMainForm.GetApplicationVersion: String;
@@ -217,6 +249,18 @@ end;
 procedure TMainForm.ExponentialRadioButtonChange(Sender: TObject);
 begin
   ExponentialSpan.Enabled := ExponentialRadioButton.Checked;
+end;
+
+procedure TMainForm.FileCloseExecute(Sender: TObject);
+begin
+  if FileName = '' then
+    Exit;
+
+  if FWorkbookDirty and PromptSaveChanges then
+    if not SaveCurrentWorkbook then
+      Exit;
+
+  CloseCurrentWorkbook;
 end;
 
 procedure TMainForm.ExponentialRadioButtonClick(Sender: TObject);
@@ -275,7 +319,7 @@ begin
       end
       else
       begin
-        HintText := 'Select 3 adjacent columns to enable Write';
+        HintText := 'Select 3 columns to enable Write';
         StatusBar.Panels[PANEL_OUTPUT_CELL].Text := HintText;
       end;
     end
@@ -290,7 +334,7 @@ begin
       MainForm.updateSmoothedChart;
       MainForm.WriteButton.Enabled := False;
       StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
-      StatusBar.Panels[PANEL_OUTPUT_CELL].Text := 'Select at least 2 adjacent columns';
+      StatusBar.Panels[PANEL_OUTPUT_CELL].Text := 'Select at least 2 columns';
     end;
   end;
 end;
@@ -385,10 +429,104 @@ begin
   updateSmoothedChart;
 end;
 
+function TMainForm.SaveCurrentWorkbook: Boolean;
+begin
+  Result := False;
+  if WorkbookSource.FileName = '' then
+    Exit;
+
+  FIgnoreWorkbookNotifications := True;
+  try
+    try
+      WorkbookSource.SaveToSpreadsheetFile(WorkbookSource.FileName);
+    except
+      on E: Exception do
+      begin
+        MessageDlg('File Save', 'Could not save the file. ' + E.Message, mtError, [mbOK], 0);
+        Exit;
+      end;
+    end;
+  finally
+    FIgnoreWorkbookNotifications := False;
+  end;
+  FWorkbookDirty := False;
+  Result := True;
+end;
+
 procedure TMainForm.SaveFileExecute(Sender: TObject);
 begin
-  WorkbookSource.SaveToSpreadsheetFile(WorkbookSource.FileName);
+  if not SaveCurrentWorkbook then
+    Exit;
   ShowMessage('File has been saved successfully');
+end;
+
+procedure TMainForm.CloseCurrentWorkbook;
+begin
+  FileName := '';
+  FIgnoreWorkbookNotifications := True;
+  try
+    WorkbookSource.CreateNewWorkbook;
+  finally
+    FIgnoreWorkbookNotifications := False;
+  end;
+  OriginalDataArray := nil;
+  SmoothedY := nil;
+  SelectedDataRange.Left := 0;
+  SelectedDataRange.Top := 0;
+  SelectedDataRange.Right := 0;
+  SelectedDataRange.Bottom := 0;
+  redrawChart;
+  updateSmoothedChart;
+  WriteButton.Enabled := False;
+  StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
+  StatusBar.Panels[PANEL_OUTPUT_CELL].Text := '';
+  FWorkbookDirty := False;
+end;
+
+function TMainForm.PromptSaveChanges: Boolean;
+var
+  Dlg: TTaskDialog;
+  Btn: TTaskDialogButtonItem;
+begin
+  Result := False;
+  Dlg := TTaskDialog.Create(nil);
+  try
+    Dlg.Caption := 'File Changed';
+    Dlg.Title := 'File Changed';
+    Dlg.Text := 'The file was modified. Save it?';
+    Dlg.MainIcon := tdiQuestion;
+    Dlg.Flags := [tfAllowDialogCancellation];
+    Dlg.CommonButtons := [];
+    Dlg.Buttons.Clear;
+
+    Btn := TTaskDialogButtonItem(Dlg.Buttons.Add);
+    Btn.Caption := 'OK';
+    Btn.ModalResult := mrOk;
+    Btn.Default := True;
+
+    Btn := TTaskDialogButtonItem(Dlg.Buttons.Add);
+    Btn.Caption := 'Cancel';
+    Btn.ModalResult := mrCancel;
+
+    Result := Dlg.Execute and (Dlg.ModalResult = mrOk);
+  finally
+    Dlg.Free;
+  end;
+end;
+
+procedure TMainForm.ListenerNotification(AChangedItems: TsNotificationItems;
+  AData: Pointer);
+begin
+  if FIgnoreWorkbookNotifications then
+    Exit;
+
+  if (AChangedItems * [lniCell, lniRow, lniCol, lniWorksheet] <> []) then
+    FWorkbookDirty := True;
+end;
+
+procedure TMainForm.RemoveWorkbookSource;
+begin
+  WorkbookSource.RemoveListener(Self);
 end;
 
 procedure TMainForm.StartBackgroundUpdateCheck;
