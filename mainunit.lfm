@@ -34,7 +34,7 @@ object MainForm: TMainForm
     end
     object ToolButton2: TToolButton
       Left = 232
-      Height = 5
+      Height = 77
       Top = 2
       Caption = 'ToolButton2'
       Style = tbsDivider
@@ -62,10 +62,10 @@ object MainForm: TMainForm
     Width = 1941
     Panels = <    
       item
-        Width = 150
+        Width = 220
       end    
       item
-        Width = 320
+        Width = 420
       end    
       item
         Width = 420

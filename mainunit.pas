@@ -7,8 +7,8 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ActnList, Menus,
   ComCtrls, StdActns, ExtCtrls, TAGraph, TAFuncSeries, TASeries, TASources,
-  fpSpreadsheetCtrls, fpSpreadsheetGrid, fpsallformats,
-  Grids, StdCtrls, fpSpreadsheet, fpsTypes, fpsUtils, Generics.Collections,
+  fpSpreadsheetCtrls, fpSpreadsheetGrid, fpsallformats, Grids, StdCtrls,
+  PopupNotifier, fpSpreadsheet, fpsTypes, fpsUtils, Generics.Collections,
   SmoothingAlgorithms, Math, UpdaterUnit, fileinfo;
 
 const
@@ -101,17 +101,26 @@ type
     procedure WorksheetGridTopLeftChanged(Sender: TObject);
     procedure WriteButtonClick(Sender: TObject);
   private
+    FDataColumnX: Integer;
+    FDataColumnY: Integer;
+    FOutputColumn: Integer;
     FWorkbookDirty: Boolean;
     FIgnoreWorkbookNotifications: Boolean;
     FUpdateAvailable: Boolean;
     FLatestUpdateVersion: String;
     FUpdateDownloadUrl: String;
     procedure CloseCurrentWorkbook;
+    procedure ClearSelectionData;
     function SaveCurrentWorkbook: Boolean;
+    function ColumnHasNumericData(ASheet: TsWorksheet; ACol: Integer;
+      const ASelection: TGridRect): Boolean;
+    function ColumnHasAnyContent(ASheet: TsWorksheet; ACol: Integer;
+      const ASelection: TGridRect): Boolean;
     procedure HandleUpdateCheckFinished(const AHasUpdate: Boolean;
       const ALatestVersion, ADownloadUrl, AErrorText: String);
     procedure HandleUpdateInstallFinished(const ASuccess: Boolean;
       const AErrorText, ANewExePath: String);
+    function PromptOverwriteResults: Boolean;
     function PromptSaveChanges: Boolean;
     procedure StartBackgroundUpdateCheck;
     procedure CheckForUpdateFromMenu;
@@ -170,6 +179,9 @@ begin
   FLatestUpdateVersion := '';
   FUpdateDownloadUrl := '';
   FWorkbookDirty := False;
+  FDataColumnX := -1;
+  FDataColumnY := -1;
+  FOutputColumn := -1;
   WorkbookSource.AddListener(Self);
 
   StartBackgroundUpdateCheck;
@@ -196,7 +208,7 @@ var
   Sheet: TsWorksheet;
   row, col, rows, i: Integer;
 begin
-  if (SelectedDataRange.Right - SelectedDataRange.Left + 1) < 3 then
+  if (FDataColumnX < 0) or (FDataColumnY < 0) or (FOutputColumn < 0) then
     Exit;
 
   Sheet := WorksheetGrid.WorkbookSource.worksheet;
@@ -205,9 +217,12 @@ begin
       updateSmoothedChart;
     if Length(SmoothedY) <> Length(OriginalDataArray) then
       Exit;
+    if ColumnHasAnyContent(Sheet, FOutputColumn, SelectedDataRange) then
+      if not PromptOverwriteResults then
+        Exit;
     rows := Length(OriginalDataArray);
     row := SelectedDataRange.Top - 1;
-    col := SelectedDataRange.Left + 1;
+    col := FOutputColumn - 1;
     for i := 0 to rows - 1 do begin
       Sheet.WriteNumber(row, col, SmoothedY[i]);
       inc(row);
@@ -228,6 +243,7 @@ begin
     FIgnoreWorkbookNotifications := False;
   end;
   FWorkbookDirty := False;
+  ClearSelectionData;
 end;
 
 function TMainForm.GetApplicationVersion: String;
@@ -283,7 +299,8 @@ procedure TMainForm.RefreshSelectionState;
 var
   Selection: TGridRect;
   Sheet: TsWorksheet;
-  row, col, SelectedColsAmount, SelectedRowsAmount: Integer;
+  row, col, SelectedRowsAmount: Integer;
+  CurrentCol, DataCol1, DataCol2, OutputCol: Integer;
   Cell: PCell;
   SelectionRange: string;
   HintText: string;
@@ -291,50 +308,76 @@ begin
   Sheet := WorksheetGrid.WorkbookSource.worksheet;
   if (not Sheet.IsEmpty) then begin
     Selection := WorksheetGrid.Selection;
-    SelectedColsAmount := Selection.Right - Selection.Left + 1;
     SelectedRowsAmount := Selection.Bottom - Selection.Top + 1;
-    if SelectedColsAmount >= 2 then
+    DataCol1 := -1;
+    DataCol2 := -1;
+    OutputCol := -1;
+
+    for CurrentCol := Selection.Left to Selection.Right do
     begin
-      SelectedDataRange := Selection;
-      MainForm.OriginalDataArray := nil;
+      if ColumnHasNumericData(Sheet, CurrentCol, Selection) then
+      begin
+        if DataCol1 < 0 then
+        begin
+          DataCol1 := CurrentCol;
+        end;
+        if (DataCol1 >= 0) and (CurrentCol > DataCol1) and (DataCol2 < 0) then
+        begin
+          DataCol2 := CurrentCol;
+          OutputCol := CurrentCol + 1;
+          Break;
+        end;
+      end;
+    end;
+
+    SelectedDataRange := Selection;
+    MainForm.OriginalDataArray := nil;
+
+    if (DataCol1 >= 0) and (DataCol2 >= 0) then
+    begin
+      FDataColumnX := DataCol1;
+      FDataColumnY := DataCol2;
+
       SetLength(MainForm.OriginalDataArray, SelectedRowsAmount, 2);
       for row := Selection.Top to Selection.Bottom do
-        for col := Selection.Left to Selection.Left + 1 do
-        begin
-          Cell := Sheet.FindCell(row - 1 , col - 1);
-          if (Cell <> nil) and (Cell^.ContentType = cctNumber) then
-          begin
-            MainForm.OriginalDataArray[row - Selection.Top, col - Selection.Left] := Cell^.NumberValue;
-          end;
-        end;
+      begin
+        Cell := Sheet.FindCell(row - 1, FDataColumnX - 1);
+        if (Cell <> nil) and (Cell^.ContentType = cctNumber) then
+          MainForm.OriginalDataArray[row - Selection.Top, 0] := Cell^.NumberValue;
+
+        Cell := Sheet.FindCell(row - 1, FDataColumnY - 1);
+        if (Cell <> nil) and (Cell^.ContentType = cctNumber) then
+          MainForm.OriginalDataArray[row - Selection.Top, 1] := Cell^.NumberValue;
+      end;
       MainForm.redrawChart;
       MainForm.updateSmoothedChart;
-      MainForm.WriteButton.Enabled := SelectedColsAmount >= 3;
+      FOutputColumn := -1;
+      MainForm.WriteButton.Enabled := False;
 
-      SelectionRange := GetCellRangeString(Selection.Top - 1, Selection.Left - 1, Selection.Bottom - 1, Min(Selection.Left + 2, Selection.Right + 1) - 1);
+      SelectionRange := GetCellRangeString(Selection.Top - 1, Selection.Left - 1, Selection.Bottom - 1, Selection.Right - 1);
       StatusBar.Panels[PANEL_SELECTED_RANGE].Text := SelectionRange;
-      if SelectedColsAmount >= 3 then
+      if (OutputCol > 0) and (OutputCol <= Selection.Right) then
       begin
-        StatusBar.Panels[PANEL_OUTPUT_CELL].Text := GetCellString(Selection.Top - 1, Selection.Left + 1);
+        FOutputColumn := OutputCol;
+        MainForm.WriteButton.Enabled := True;
+        StatusBar.Panels[PANEL_OUTPUT_CELL].Text := 'Output: ' + GetCellString(Selection.Top - 1, FOutputColumn - 1);
       end
       else
       begin
-        HintText := 'Select 3 columns to enable Write';
-        StatusBar.Panels[PANEL_OUTPUT_CELL].Text := HintText;
+        StatusBar.Panels[PANEL_OUTPUT_CELL].Text := 'No output column in selection';
       end;
     end
     else
     begin
-      SelectedDataRange.Left := 0;
-      SelectedDataRange.Top := 0;
-      SelectedDataRange.Right := 0;
-      SelectedDataRange.Bottom := 0;
-      MainForm.OriginalDataArray := nil;
-      MainForm.redrawChart;
-      MainForm.updateSmoothedChart;
-      MainForm.WriteButton.Enabled := False;
-      StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
-      StatusBar.Panels[PANEL_OUTPUT_CELL].Text := 'Select at least 2 columns';
+      ClearSelectionData;
+      SelectedDataRange := Selection;
+      SelectionRange := GetCellRangeString(Selection.Top - 1, Selection.Left - 1, Selection.Bottom - 1, Selection.Right - 1);
+      StatusBar.Panels[PANEL_SELECTED_RANGE].Text := SelectionRange;
+      if (DataCol1 < 0) or (DataCol2 < 0) then
+        HintText := 'Select 2 data columns'
+      else
+        HintText := 'No output column in selection';
+      StatusBar.Panels[PANEL_OUTPUT_CELL].Text := HintText;
     end;
   end;
 end;
@@ -469,6 +512,15 @@ begin
   finally
     FIgnoreWorkbookNotifications := False;
   end;
+  ClearSelectionData;
+  FWorkbookDirty := False;
+end;
+
+procedure TMainForm.ClearSelectionData;
+begin
+  FDataColumnX := -1;
+  FDataColumnY := -1;
+  FOutputColumn := -1;
   OriginalDataArray := nil;
   SmoothedY := nil;
   SelectedDataRange.Left := 0;
@@ -480,7 +532,36 @@ begin
   WriteButton.Enabled := False;
   StatusBar.Panels[PANEL_SELECTED_RANGE].Text := '';
   StatusBar.Panels[PANEL_OUTPUT_CELL].Text := '';
-  FWorkbookDirty := False;
+end;
+
+function TMainForm.ColumnHasNumericData(ASheet: TsWorksheet; ACol: Integer;
+  const ASelection: TGridRect): Boolean;
+var
+  Row: Integer;
+  Cell: PCell;
+begin
+  Result := False;
+  for Row := ASelection.Top to ASelection.Bottom do
+  begin
+    Cell := ASheet.FindCell(Row - 1, ACol - 1);
+    if (Cell <> nil) and (Cell^.ContentType = cctNumber) then
+      Exit(True);
+  end;
+end;
+
+function TMainForm.ColumnHasAnyContent(ASheet: TsWorksheet; ACol: Integer;
+  const ASelection: TGridRect): Boolean;
+var
+  Row: Integer;
+  Cell: PCell;
+begin
+  Result := False;
+  for Row := ASelection.Top to ASelection.Bottom do
+  begin
+    Cell := ASheet.FindCell(Row - 1, ACol - 1);
+    if (Cell <> nil) and (Cell^.ContentType <> cctEmpty) then
+      Exit(True);
+  end;
 end;
 
 function TMainForm.PromptSaveChanges: Boolean;
@@ -494,6 +575,37 @@ begin
     Dlg.Caption := 'File Changed';
     Dlg.Title := 'File Changed';
     Dlg.Text := 'The file was modified. Save it?';
+    Dlg.MainIcon := tdiQuestion;
+    Dlg.Flags := [tfAllowDialogCancellation];
+    Dlg.CommonButtons := [];
+    Dlg.Buttons.Clear;
+
+    Btn := TTaskDialogButtonItem(Dlg.Buttons.Add);
+    Btn.Caption := 'OK';
+    Btn.ModalResult := mrOk;
+    Btn.Default := True;
+
+    Btn := TTaskDialogButtonItem(Dlg.Buttons.Add);
+    Btn.Caption := 'Cancel';
+    Btn.ModalResult := mrCancel;
+
+    Result := Dlg.Execute and (Dlg.ModalResult = mrOk);
+  finally
+    Dlg.Free;
+  end;
+end;
+
+function TMainForm.PromptOverwriteResults: Boolean;
+var
+  Dlg: TTaskDialog;
+  Btn: TTaskDialogButtonItem;
+begin
+  Result := False;
+  Dlg := TTaskDialog.Create(nil);
+  try
+    Dlg.Caption := 'Overwrite Results';
+    Dlg.Title := 'Overwrite Results';
+    Dlg.Text := 'The results column already contains data. Overwrite it?';
     Dlg.MainIcon := tdiQuestion;
     Dlg.Flags := [tfAllowDialogCancellation];
     Dlg.CommonButtons := [];
